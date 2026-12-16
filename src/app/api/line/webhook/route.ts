@@ -3,12 +3,13 @@
 // URL：https://（公開したアドレス）/api/line/webhook
 // お客さんがLINEでメッセージを送ると、LINEがここに「届いたよ」と連絡してくる
 //
-// 今の段階（ステップ4）：Claude が、お店の情報をもとに回答する
+// 今の段階（ステップ5）：Claude が、お店の情報と直前の会話をもとに回答し、やりとりを保存する
 // =====================================================================
 import { after } from "next/server";
 import type { webhook } from "@line/bot-sdk";
 import { isValidLineSignature, replyText, showLoading } from "@/lib/line";
 import { answerQuestion, FALLBACK_REPLY } from "@/lib/claude";
+import { getRecentHistory, saveMessage, setFollowing, upsertLineUser } from "@/lib/conversation";
 
 // この窓口が動いてよい最長の時間（秒）。Claude の回答を待つ時間を含む
 export const maxDuration = 60;
@@ -43,27 +44,49 @@ export async function POST(request: Request) {
 
 // できごと1つ分の処理
 async function handleEvent(event: webhook.Event): Promise<void> {
-  // 今はテキストメッセージだけに反応する
-  // （友だち追加・スタンプ・画像などは、あとのステップで対応）
-  if (event.type !== "message" || event.message.type !== "text") return;
-  if (!event.replyToken) return;
-
+  // 1対1のトークのときだけ、お客さんのIDがわかる（グループ招待などは対象外）
   const userId = event.source?.type === "user" ? event.source.userId : undefined;
 
-  // トーク画面に「…」を出して、考え中であることを伝える
-  if (userId) await showLoading(userId);
+  // 友だち追加・ブロックを記録する
+  // （友だち追加のあいさつは、LINE公式アカウントの「あいさつメッセージ」が送る）
+  if (event.type === "follow" && userId) {
+    await upsertLineUser(userId);
+    return;
+  }
+  if (event.type === "unfollow" && userId) {
+    await setFollowing(userId, false);
+    return;
+  }
 
+  // ここから先はテキストメッセージだけに反応する（スタンプ・画像などは対象外）
+  if (event.type !== "message" || event.message.type !== "text") return;
+  if (!event.replyToken || !userId) return;
+  const question = event.message.text;
+
+  // トーク画面に「…」を出して、考え中であることを伝える
+  await showLoading(userId);
+
+  // ① お客さんを登録し、直近の会話を読み込む（同時に行って時間を短縮）
+  //    履歴は「今回のメッセージを保存する前」に読むので、今回の分は含まれない
+  const [, history] = await Promise.all([upsertLineUser(userId), getRecentHistory(userId)]);
+
+  // ② お客さんのメッセージを保存する（回答に失敗しても、質問は記録に残るように先に保存）
+  await saveMessage(userId, "user", question);
+
+  // ③ Claude に回答を作ってもらう
   let reply: string;
   try {
-    const answer = await answerQuestion(event.message.text);
+    const answer = await answerQuestion(question, history);
     reply = answer.reply;
     // answered（答えられたか）は、ステップ6のオーナー通知で使う。今は記録だけ
-    if (!answer.answered) console.log("回答できなかった質問:", event.message.text);
+    if (!answer.answered) console.log("回答できなかった質問:", question);
   } catch (error) {
     // Claude やデータベースでエラーが起きても、お客さんを無視しないように謝罪文を返す
     console.error("回答の作成に失敗しました:", error);
     reply = FALLBACK_REPLY;
   }
 
+  // ④ 返信して、Botの返信も保存する
   await replyText(event.replyToken, reply);
+  await saveMessage(userId, "bot", reply);
 }
