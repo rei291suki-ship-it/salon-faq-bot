@@ -3,11 +3,15 @@
 // URL：https://（公開したアドレス）/api/line/webhook
 // お客さんがLINEでメッセージを送ると、LINEがここに「届いたよ」と連絡してくる
 //
-// 今の段階（ステップ3）：届いた文字をそのまま返す「オウム返し」だけ
-// ステップ4で、ここをClaudeの回答に入れ替える
+// 今の段階（ステップ4）：Claude が、お店の情報をもとに回答する
 // =====================================================================
+import { after } from "next/server";
 import type { webhook } from "@line/bot-sdk";
-import { isValidLineSignature, replyText } from "@/lib/line";
+import { isValidLineSignature, replyText, showLoading } from "@/lib/line";
+import { answerQuestion, FALLBACK_REPLY } from "@/lib/claude";
+
+// この窓口が動いてよい最長の時間（秒）。Claude の回答を待つ時間を含む
+export const maxDuration = 60;
 
 export async function POST(request: Request) {
   // ① 本文を「加工前の文字列」のまま受け取る
@@ -24,15 +28,16 @@ export async function POST(request: Request) {
   // ③ 中身を読む。1回の連絡に、複数のできごと（events）がまとめて入っていることがある
   const { events } = JSON.parse(body) as webhook.CallbackRequest;
 
-  // ④ できごとを1つずつ処理する
-  //    1つが失敗しても、ほかは処理を続けられるように allSettled を使う
-  const results = await Promise.allSettled(events.map(handleEvent));
-  for (const r of results) {
-    if (r.status === "rejected") console.error("イベント処理でエラー:", r.reason);
-  }
+  // ④ 返信の作業は「LINEに受け取りましたと返したあと」に行う（after）
+  //    Claude の回答には数秒かかるが、LINEは素早い返事を求めるため
+  after(async () => {
+    const results = await Promise.allSettled(events.map(handleEvent));
+    for (const r of results) {
+      if (r.status === "rejected") console.error("イベント処理でエラー:", r.reason);
+    }
+  });
 
-  // ⑤ LINEに「受け取りました」と返す
-  //    ここで200（成功）を返さないと、LINEはエラーとして扱ってしまう
+  // ⑤ LINEに「受け取りました」とすぐに返す
   return new Response("OK", { status: 200 });
 }
 
@@ -43,6 +48,22 @@ async function handleEvent(event: webhook.Event): Promise<void> {
   if (event.type !== "message" || event.message.type !== "text") return;
   if (!event.replyToken) return;
 
-  // オウム返し
-  await replyText(event.replyToken, `「${event.message.text}」と受け取りました`);
+  const userId = event.source?.type === "user" ? event.source.userId : undefined;
+
+  // トーク画面に「…」を出して、考え中であることを伝える
+  if (userId) await showLoading(userId);
+
+  let reply: string;
+  try {
+    const answer = await answerQuestion(event.message.text);
+    reply = answer.reply;
+    // answered（答えられたか）は、ステップ6のオーナー通知で使う。今は記録だけ
+    if (!answer.answered) console.log("回答できなかった質問:", event.message.text);
+  } catch (error) {
+    // Claude やデータベースでエラーが起きても、お客さんを無視しないように謝罪文を返す
+    console.error("回答の作成に失敗しました:", error);
+    reply = FALLBACK_REPLY;
+  }
+
+  await replyText(event.replyToken, reply);
 }
