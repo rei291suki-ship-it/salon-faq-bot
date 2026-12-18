@@ -3,13 +3,15 @@
 // URL：https://（公開したアドレス）/api/line/webhook
 // お客さんがLINEでメッセージを送ると、LINEがここに「届いたよ」と連絡してくる
 //
-// 今の段階（ステップ5）：Claude が、お店の情報と直前の会話をもとに回答し、やりとりを保存する
+// 今の段階（ステップ6）：Claude が、お店の情報と直前の会話をもとに回答し、やりとりを保存する。
+//                       答えられなかった質問は記録して、オーナーにLINEで知らせる
 // =====================================================================
 import { after } from "next/server";
 import type { webhook } from "@line/bot-sdk";
 import { isValidLineSignature, replyText, showLoading } from "@/lib/line";
 import { answerQuestion, FALLBACK_REPLY } from "@/lib/claude";
 import { getRecentHistory, saveMessage, setFollowing, upsertLineUser } from "@/lib/conversation";
+import { recordUnanswered } from "@/lib/notify";
 
 // この窓口が動いてよい最長の時間（秒）。Claude の回答を待つ時間を含む
 export const maxDuration = 60;
@@ -71,22 +73,28 @@ async function handleEvent(event: webhook.Event): Promise<void> {
   const [, history] = await Promise.all([upsertLineUser(userId), getRecentHistory(userId)]);
 
   // ② お客さんのメッセージを保存する（回答に失敗しても、質問は記録に残るように先に保存）
-  await saveMessage(userId, "user", question);
+  const messageId = await saveMessage(userId, "user", question);
 
   // ③ Claude に回答を作ってもらう
   let reply: string;
+  let needsOwner: "unanswered" | "error" | null = null; // オーナーに知らせる必要があるか
   try {
     const answer = await answerQuestion(question, history);
     reply = answer.reply;
-    // answered（答えられたか）は、ステップ6のオーナー通知で使う。今は記録だけ
-    if (!answer.answered) console.log("回答できなかった質問:", question);
+    if (!answer.answered) needsOwner = "unanswered";
   } catch (error) {
     // Claude やデータベースでエラーが起きても、お客さんを無視しないように謝罪文を返す
     console.error("回答の作成に失敗しました:", error);
     reply = FALLBACK_REPLY;
+    needsOwner = "error";
   }
 
-  // ④ 返信して、Botの返信も保存する
+  // ④ 返信して、Botの返信も保存する（お客さんを待たせないよう、通知より先に返信する）
   await replyText(event.replyToken, reply);
   await saveMessage(userId, "bot", reply);
+
+  // ⑤ 答えられなかったときは、記録してオーナーに知らせる
+  if (needsOwner) {
+    await recordUnanswered({ userId, messageId, question, reason: needsOwner });
+  }
 }

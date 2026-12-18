@@ -47,6 +47,15 @@ export async function replyText(replyToken: string, text: string): Promise<void>
   });
 }
 
+// こちらから送る（プッシュ）。オーナーへの通知などに使う
+// ⚠️ 返信と違い、プッシュは無料プランだと月200通までの上限に数えられる
+export async function pushText(to: string, text: string): Promise<void> {
+  await getLineClient().pushMessage({
+    to,
+    messages: [{ type: "text", text: text.slice(0, LINE_TEXT_LIMIT) }],
+  });
+}
+
 // トーク画面に「…」（入力中の表示）を出す。AIが考えている間、お客さんを安心させるため
 // 失敗しても返信には影響しないので、エラーは記録だけして無視する
 export async function showLoading(userId: string, seconds = 20): Promise<void> {
