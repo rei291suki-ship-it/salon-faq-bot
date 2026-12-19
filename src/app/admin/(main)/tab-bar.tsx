@@ -12,15 +12,20 @@ const TABS = [
   { href: "/admin/history", label: "履歴", icon: "🕘" },
 ] as const;
 
+// 今開いているページのURLを読んで、タブに色を付ける版
 export function TabBar() {
   const pathname = usePathname();
+  return <TabBarView pathname={pathname} />;
+}
 
+// タブの見た目だけの部品。pathname がない（URLをまだ読めない）ときは、どのタブにも色を付けません
+export function TabBarView({ pathname }: { pathname?: string }) {
   return (
     // pb-[env(safe-area-inset-bottom)]：iPhoneの画面下のバーとタブが重ならないようにする指定
     <nav className="fixed inset-x-0 bottom-0 z-10 border-t border-zinc-200 bg-white pb-[env(safe-area-inset-bottom)]">
       <ul className="mx-auto flex max-w-2xl">
         {TABS.map((tab) => {
-          const isActive = tab.href === "/admin" ? pathname === "/admin" : pathname.startsWith(tab.href);
+          const isActive = pathname !== undefined && (tab.href === "/admin" ? pathname === "/admin" : pathname.startsWith(tab.href));
           return (
             <li key={tab.href} className="flex-1">
               <Link

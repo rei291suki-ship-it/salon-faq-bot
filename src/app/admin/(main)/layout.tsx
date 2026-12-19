@@ -1,7 +1,8 @@
 // ログイン後の管理画面の「枠」です。上に見出しとログアウト、下にタブを置きます。
 // ※ ( ) で囲んだフォルダ名「(main)」は、URLには出てこない「グループ分け用」のフォルダです。
+import { Suspense } from "react";
 import { logout } from "../actions";
-import { TabBar } from "./tab-bar";
+import { TabBar, TabBarView } from "./tab-bar";
 
 export default function AdminLayout({ children }: LayoutProps<"/admin">) {
   return (
@@ -18,7 +19,11 @@ export default function AdminLayout({ children }: LayoutProps<"/admin">) {
       {/* pb-24：下のタブに中身が隠れないように、下に余白をあけます */}
       <main className="mx-auto w-full max-w-2xl flex-1 px-4 pt-4 pb-24">{children}</main>
 
-      <TabBar />
+      {/* タブの色付けはURLを読む必要があるので、Suspenseで囲んで「あとから表示」にします。
+          それまでの一瞬は、色なしのタブ（fallback）を表示します */}
+      <Suspense fallback={<TabBarView />}>
+        <TabBar />
+      </Suspense>
     </>
   );
 }
