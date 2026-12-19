@@ -5,12 +5,17 @@
 // ・データベースの決まり（RLS）で「ログインした人だけ読み書きOK」にしてあるので、
 //   ログインしていなければ、この部品を使ってもデータは読めません（二重の守り）。
 import { cookies } from "next/headers";
+import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import { createServerClient } from "@supabase/ssr";
 
 // 画面やボタンの処理（サーバー側）から使う Supabase を作ります。
 // 注意：お客さんごとに中身が違うので、使うたびに新しく作ります（使い回さない）。
 export async function createSupabaseServerClient() {
+  // io()：「ここから先は、アクセスのたびに毎回処理する」という目印です。
+  // ログインの確認は内部で「今の時刻」を使うため、Next.jsがタブを先読みするときに
+  // 前もって作っておくことができません。この目印がないと警告が出ます。
+  await io();
   const cookieStore = await cookies();
 
   return createServerClient(
