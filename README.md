@@ -72,6 +72,17 @@ LINE ──→ Vercel（/api/line/webhook）
 - FAQとメニューで内容が食い違うと、Botが迷うので注意してください（例：料金をFAQにも書いた場合）。
 - 新しい管理者アカウントは作れない設定です（知らない人が登録できないようにするため）。
 
+### 画面の様子（スマホ表示）
+
+<!-- 画像は docs/screenshots/ にあります。お客さんの名前は「お客さんA」に置き換えています -->
+| 🔔 未対応 | 💬 FAQ | ✂️ メニュー |
+|---|---|---|
+| <img src="docs/screenshots/01-unanswered.png" width="240" alt="未対応の一覧"> | <img src="docs/screenshots/02-faqs.png" width="240" alt="FAQの一覧"> | <img src="docs/screenshots/03-menus.png" width="240" alt="メニュー・料金の一覧"> |
+
+| 🏠 店舗 | 🕘 履歴 | 📣 配信 |
+|---|---|---|
+| <img src="docs/screenshots/04-salon.png" width="240" alt="店舗情報の編集"> | <img src="docs/screenshots/05-history.png" width="240" alt="会話履歴（主要5質問への回答）"> | <img src="docs/screenshots/06-broadcast.png" width="240" alt="一斉配信"> |
+
 ---
 
 ## 4. 設定（環境変数）の一覧
