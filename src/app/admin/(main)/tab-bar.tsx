@@ -10,6 +10,7 @@ const TABS = [
   { href: "/admin/menus", label: "メニュー", icon: "✂️" },
   { href: "/admin/salon", label: "店舗", icon: "🏠" },
   { href: "/admin/history", label: "履歴", icon: "🕘" },
+  { href: "/admin/broadcast", label: "配信", icon: "📣" },
 ] as const;
 
 // 今開いているページのURLを読んで、タブに色を付ける版
